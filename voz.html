@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activador de Voz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div id="app-container" class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg text-center">
+        <h1 class="text-3xl font-bold text-gray-800 mb-4">Control por Voz de Sitios Web</h1>
+        <p class="text-gray-600 mb-6">Presiona el botón, espera el mensaje "Escuchando..." y di uno de los siguientes comandos:</p>
+
+        <div class="space-y-2 mb-8 text-left p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <p class="text-lg font-semibold text-indigo-600">Comandos:</p>
+            <ul class="list-disc list-inside text-gray-700">
+                <li>Di <strong>"YouTube"</strong> o <strong>"YouTube [Término]"</strong> para buscar videos.</li>
+                <li>Di <strong>"Google"</strong> o <strong>"Google [Término]"</strong> para hacer una búsqueda general.</li>
+                <li>Di <strong>"Wikipedia"</strong> o <strong>"Wikipedia [Término]"</strong> para buscar artículos.</li>
+                <li>Di <strong>"Gemini"</strong> para abrir Google Gemini.</li>
+                <li>Di <strong>"Twitter"</strong> para abrir Twitter (X).</li>
+                <li>Di <strong>"Mapas"</strong> para abrir Google Maps.</li>
+            </ul>
+        </div>
+
+        <button id="permisoMic" class="w-full py-3 px-6 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg shadow-md transition duration-150 ease-in-out transform hover:scale-[1.01] mb-4">
+            🔓 Permitir Micrófono
+        </button>
+
+        <button id="startButton" class="w-full py-3 px-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow-md transition duration-150 ease-in-out transform hover:scale-[1.01] focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50" disabled>
+            Iniciar Escucha
+        </button>
+
+        <div id="statusDisplay" class="mt-6 p-4 rounded-lg font-medium">
+            <span id="statusText" class="text-gray-500">Haz clic en “Permitir Micrófono” primero.</span>
+        </div>
+
+        <div id="recognizedText" class="mt-4 p-3 bg-blue-50 border-l-4 border-blue-500 text-blue-800 text-sm hidden">
+            <span class="font-bold">Último comando:</span> <span id="lastCommand"></span>
+        </div>
+
+        <div id="errorMessage" class="mt-4 p-3 bg-red-100 border-l-4 border-red-500 text-red-700 text-sm hidden">
+            <span class="font-bold">Error:</span> <span id="errorDetails"></span>
+        </div>
+    </div>
+
+    <script>
+        const permisoMic = document.getElementById('permisoMic');
+        const startButton = document.getElementById('startButton');
+        const statusText = document.getElementById('statusText');
+        const recognizedTextDiv = document.getElementById('recognizedText');
+        const lastCommandSpan = document.getElementById('lastCommand');
+        const errorMessageDiv = document.getElementById('errorMessage');
+        const errorDetailsSpan = document.getElementById('errorDetails');
+
+        let recognition = null;
+        let isListening = false;
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (!SpeechRecognition) {
+            permisoMic.disabled = true;
+            startButton.disabled = true;
+            statusText.textContent = "❌ Tu navegador no soporta la API de voz. Usa Google Chrome o Samsung Internet.";
+            statusText.classList.replace('text-gray-500', 'text-red-500');
+        } else {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.continuous = true;
+            recognition.interimResults = false;
+
+            const commands = {
+                'gemini': 'https://gemini.google.com/',
+                'youtube': 'https://www.youtube.com/',
+                'google': 'https://www.google.com/',
+                'wikipedia': 'https://es.wikipedia.org/',
+                'twitter': 'https://twitter.com/',
+                'mapas': 'https://maps.google.com/'
+            };
+
+            // 🔹 Paso 1: Solicitar permisos antes de habilitar escucha
+            permisoMic.addEventListener('click', async () => {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    if (stream) {
+                        statusText.textContent = "✅ Permiso concedido. Ya puedes hablar.";
+                        startButton.disabled = false;
+                        permisoMic.classList.replace('bg-green-600', 'bg-green-800');
+                    }
+                } catch (err) {
+                    statusText.textContent = "🚫 Error al acceder al micrófono: " + err.message;
+                    statusText.classList.replace('text-gray-500', 'text-red-500');
+                }
+            });
+
+            const toggleListening = () => {
+                if (isListening) {
+                    recognition.stop();
+                    isListening = false;
+                    startButton.textContent = 'Iniciar Escucha';
+                    startButton.classList.replace('bg-red-600', 'bg-indigo-600');
+                    statusText.textContent = 'Escucha detenida.';
+                } else {
+                    try {
+                        recognition.start();
+                        isListening = true;
+                        startButton.textContent = 'Detener Escucha';
+                        startButton.classList.replace('bg-indigo-600', 'bg-red-600');
+                        statusText.textContent = '🎤 Escuchando...';
+                    } catch (e) {
+                        statusText.textContent = '⚠️ Error al iniciar: ' + e.message;
+                        statusText.classList.replace('text-gray-500', 'text-red-500');
+                    }
+                }
+            };
+
+            recognition.onstart = () => {
+                statusText.textContent = '🎙️ Escuchando... Di un comando.';
+                statusText.classList.replace('text-gray-500', 'text-green-600');
+            };
+
+            recognition.onend = () => {
+                if (isListening) recognition.start();
+                else statusText.textContent = 'Escucha detenida.';
+            };
+
+            recognition.onresult = (event) => {
+                const results = event.results;
+                const transcript = results[results.length - 1][0].transcript.trim().toLowerCase();
+                lastCommandSpan.textContent = transcript;
+                recognizedTextDiv.classList.remove('hidden');
+                let executed = false;
+
+                const processSearch = (keyword, base, param) => {
+                    if (transcript.includes(keyword)) {
+                        let term = transcript.replace(new RegExp(keyword + 's?', 'g'), '').trim();
+                        if (term) {
+                            window.open(base + param + encodeURIComponent(term), '_blank');
+                            statusText.textContent = `🔎 Buscando "${term}" en ${keyword.toUpperCase()}`;
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
+                executed = processSearch('youtube', 'https://www.youtube.com/results', '?search_query=')
+                        || processSearch('google', 'https://www.google.com/search', '?q=')
+                        || processSearch('wikipedia', 'https://es.wikipedia.org/wiki/Special:Search', '?search=');
+
+                if (!executed) {
+                    for (const cmd in commands) {
+                        if (transcript.includes(cmd)) {
+                            window.open(commands[cmd], '_blank');
+                            statusText.textContent = `✅ Abriendo ${cmd.toUpperCase()}...`;
+                            executed = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!executed) {
+                    statusText.textContent = `⚠️ Comando no reconocido: "${transcript}"`;
+                }
+            };
+
+            recognition.onerror = (event) => {
+                statusText.textContent = "❌ Error: " + event.error;
+                startButton.textContent = 'Iniciar Escucha';
+                startButton.classList.replace('bg-red-600', 'bg-indigo-600');
+                isListening = false;
+            };
+
+            startButton.addEventListener('click', toggleListening);
+        }
+    </script>
+</body>
+</html>
